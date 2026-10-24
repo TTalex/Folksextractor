@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food product extractor – demo</title>
+<style>
+:root{--bg:#f6f6f3;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--border:#e2e2dc;--accent:#c8402b;--ok:#2e7d4f;--warn:#b26a00;--changed:#fff1c9}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#1f1f1d;--text:#ecece8;--muted:#9a9a93;--border:#34342f;--accent:#e2573f;--ok:#5cc08a;--warn:#e0a040;--changed:#3d3315}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:0 0 12px}
+.sub{color:var(--muted);margin:0 0 20px}
+.layout{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:20px;align-items:start}
+@media(max-width:800px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+.drop{display:block;border:2px dashed var(--border);border-radius:10px;padding:22px 12px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.over,.drop:hover{border-color:var(--accent);color:var(--text)}
+.drop input{display:none}
+.thumbs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+.thumb{position:relative;border:1px solid var(--border);border-radius:8px;overflow:hidden;aspect-ratio:1;background:var(--bg)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;line-height:1}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button.btn{border:1px solid var(--border);background:var(--card);color:var(--text);padding:8px 14px;border-radius:8px;font:inherit;cursor:pointer}
+button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+label.chk{color:var(--muted);font-size:13px;display:flex;gap:6px;align-items:center}
+.state{display:none}
+main[data-state="loading"] #s-loading,main[data-state="error"] #s-error,main[data-state="result"] #s-result,main[data-state="idle"] #s-idle{display:block}
+.bar{height:6px;border-radius:3px;background:var(--border);overflow:hidden;margin:14px 0 8px}
+.bar::after{content:"";display:block;height:100%;width:35%;background:var(--accent);border-radius:3px;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+.muted{color:var(--muted)}
+.err{color:#b3261e;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,monospace;font-size:13px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+@media(max-width:560px){.form{grid-template-columns:1fr}}
+.f label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.f input[type=text],.f input[type=number],.f select{width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);font:inherit}
+.f.changed input,.f.changed select{background:var(--changed)}
+.f.null input,.f.null select{border-style:dashed}
+.note{font-size:12px;color:var(--warn);margin-top:3px}
+details{border:1px solid var(--border);border-radius:10px;margin-bottom:12px;background:var(--card)}
+summary{padding:10px 14px;cursor:pointer;font-weight:600}
+details>div{padding:0 14px 14px}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 ui-monospace,monospace;background:var(--bg);padding:12px;border-radius:8px;max-height:420px;overflow:auto}
+.thoughts{white-space:pre-wrap;max-height:420px;overflow:auto}
+.sent{border-left:4px solid var(--ok);padding:8px 12px;margin-top:14px;background:var(--bg);border-radius:6px}
+</style>
+</head>
+<body>
+<main data-state="idle">
+  <h1>Food product extractor</h1>
+  <p class="sub">Upload up to 4 pictures of a product, let Gemini read them, then review and edit the result.</p>
+
+  <div class="layout">
+    <!-- Left column: pictures always visible -->
+    <div>
+      <div class="card">
+        <h2>Pictures (<span id="count">0</span>/4)</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/*" multiple>
+          Drop pictures here or click to browse
+        </label>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="row">
+          <button class="btn primary" id="go" disabled>Extract</button>
+          <button class="btn" id="cancel" style="display:none">Cancel</button>
+          <button class="btn" id="reset">Reset</button>
+        </div>
+        <div class="row"><label class="chk"><input type="checkbox" id="debug"> Debug mode (adds notes on missing fields)</label></div>
+      </div>
+    </div>
+
+    <!-- Right column: depends on state -->
+    <div>
+      <div class="state card" id="s-idle"><p class="muted" style="margin:0">Results will appear here.</p></div>
+
+      <div class="state card" id="s-loading">
+        <h2>Analysing pictures…</h2>
+        <div class="bar"></div>
+        <div class="muted">Gemini is working on it. This can take a few minutes. Elapsed: <strong id="timer">0:00</strong></div>
+      </div>
+
+      <div class="state card" id="s-error">
+        <h2>Something went wrong</h2>
+        <div class="err" id="errmsg"></div>
+      </div>
+
+      <div class="state" id="s-result">
+        <div class="card">
+          <h2>Extracted data <span class="muted" style="font-weight:400">– editable, changed fields are highlighted</span></h2>
+          <div class="form" id="form"></div>
+          <div class="row"><button class="btn primary" id="send">Send</button></div>
+          <div id="sent"></div>
+        </div>
+        <details open><summary>AI thought process</summary><div id="thoughts" class="thoughts"></div></details>
+        <details><summary>Raw JSON response</summary><div><pre id="raw"></pre></div></details>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const API_URL = "/extract";   // same origin as the FastAPI app
+const MAX_FILES = 4;
+
+// Mirrors schema.py. Keep in sync if the schema changes.
+const FIELDS = [
+  {key:"brand", label:"Brand", type:"text"},
+  {key:"quantity", label:"Quantity", type:"int"},
+  {key:"unit", label:"Unit", type:"enum", options:["pc","g","ml"]},
+  {key:"packaging_type", label:"Packaging type", type:"enum", options:["Bag","Boil-in Bag","Box","Can","Canister","Glass bottle","Jar","Paper","Plastic","Plastic bottle","Plastic film","Pot","Pot with lid","Pouch","Sleeve","Spray bottle","Stand-up Bag","Tetra Pak","Tray","Tube","Vacuum Pak","Other"]},
+  {key:"other_packaging_type", label:"Other packaging type", type:"text"},
+  {key:"variant", label:"Variant", type:"enum", options:["Whole","Peeled","Chopped","Sieved","Rustica","Concentrate","Sauce","None"]},
+  {key:"flavor", label:"Flavor", type:"enum", options:["Cherry","Triple","Double","Basil","Herbs","Onion","Onion and Garlic","Oregano","Oregano and Basil","Other (specify below)","None"]},
+  {key:"flavor_other", label:"Flavor (other)", type:"text"},
+  {key:"is_organic", label:"Organic", type:"bool"},
+  {key:"assorted_box", label:"Assorted box", type:"bool"},
+  {key:"cluster", label:"Cluster (bundled)", type:"bool"},
+  {key:"cluster_quantity", label:"Cluster quantity", type:"text"},
+  {key:"barcode", label:"Barcode", type:"text"},
+  {key:"product_name", label:"Product name", type:"text"},
+  {key:"prices", label:"Prices", type:"list", subkey:"price", subfields:[
+    {key:"price", label:"Price", type:"float"},
+    {key:"with_vat", label:"Include VAT", type:"bool"},
+    {key:"currency", label:"Currency", type:"enum", options:["EUR","USD","GBP"]},
+    {key:"price_per", label:"Price per", type:"enum", options:["UNIT","KILOGRAM","LITER"]},
+    {key:"price_is_discounted", label:"Discounted", type:"bool"},
+    {key:"discount_type", label:"Discount type", type:"enum", options:["QUANTITY","SALE","SEASONAL","LOYALTY_PROGRAM","EXPIRES_SOON","PICK_IT_YOURSELF","SECOND_HAND","OTHER","NO_DISCOUNT"]},
+  ]},
+];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let files = [], original = {}, current = {}, notes = {}, controller = null, timer = null;
+
+const setState = s => document.querySelector("main").dataset.state = s;
+
+/* ---------- pictures ---------- */
+function addFiles(list){
+  for (const f of list){
+    if (!f.type.startsWith("image/") || files.length >= MAX_FILES) continue;
+    files.push({file:f, url:URL.createObjectURL(f)});
+  }
+  renderThumbs();
+}
+function renderThumbs(){
+  $("#count").textContent = files.length;
+  $("#go").disabled = !files.length;
+  $("#thumbs").innerHTML = files.map((f,i) =>
+    `<div class="thumb"><a href="${f.url}" target="_blank"><img src="${f.url}" alt="Picture ${i+1}"></a><button data-i="${i}" title="Remove">×</button></div>`).join("");
+  $("#thumbs").querySelectorAll("button").forEach(b => b.onclick = () => {
+    URL.revokeObjectURL(files[b.dataset.i].url); files.splice(+b.dataset.i,1); renderThumbs();
+  });
+}
+$("#file").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+const drop = $("#drop");
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => {e.preventDefault(); drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => {e.preventDefault(); drop.classList.remove("over");}));
+drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+
+/* ---------- request ---------- */
+async function run(){
+  if (!files.length) return;
+  setState("loading");
+  $("#go").style.display = "none"; $("#cancel").style.display = "";
+  const t0 = Date.now();
+  $("#timer").textContent = "0:00";
+  timer = setInterval(() => {
+    const s = Math.floor((Date.now()-t0)/1000);
+    $("#timer").textContent = Math.floor(s/60) + ":" + String(s%60).padStart(2,"0");
+  }, 500);
+
+  controller = new AbortController();
+  const fd = new FormData();
+  files.forEach(f => fd.append("files", f.file));
+  try {
+    const r = await fetch(API_URL + ($("#debug").checked ? "?debug=true" : ""), {method:"POST", body:fd, signal:controller.signal});
+    const text = await r.text();
+    if (!r.ok) throw new Error("HTTP " + r.status + "\n" + text);
+    showResult(JSON.parse(text));
+  } catch (e) {
+    if (e.name === "AbortError") setState("idle");
+    else { $("#errmsg").textContent = e.message; setState("error"); }
+  } finally {
+    clearInterval(timer);
+    $("#go").style.display = ""; $("#cancel").style.display = "none";
+  }
+}
+$("#go").onclick = run;
+$("#cancel").onclick = () => controller && controller.abort();
+$("#reset").onclick = () => {
+  if (controller) controller.abort();
+  files.forEach(f => URL.revokeObjectURL(f.url)); files = []; renderThumbs(); setState("idle");
+};
+
+/* ---------- results ---------- */
+function showResult(body){
+  $("#raw").textContent = JSON.stringify(body, null, 2);
+  let data = body.data ?? body;
+  const obs = [];
+  notes = {};
+  if (data && typeof data.result === "object" && data.result){      // debug-mode shape
+    (data.field_notes || []).forEach(n => notes[n.field] = n.explanation);
+    (data.image_observations || []).forEach((o,i) => obs.push(`Image ${i+1}: ${o}`));
+    data = data.result;
+  }
+  original = JSON.parse(JSON.stringify(data)); current = JSON.parse(JSON.stringify(data));
+
+  // minimal rendering of **bold** in the thoughts text
+  const th = body.thoughts ? esc(body.thoughts).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>") : "";
+  $("#thoughts").innerHTML = (th || '<span class="muted">No thoughts returned.</span>')
+    + (obs.length ? "<hr><strong>Image observations</strong><br>" + obs.map(esc).join("<br>") : "");
+
+  $("#sent").innerHTML = ""; $("#send").disabled = false; $("#send").textContent = "Send";
+  renderForm();
+  setState("result");
+}
+
+function renderForm(){
+  const form = $("#form"); form.innerHTML = "";
+  for (const f of FIELDS){
+    if (!(f.key in current) && f.type !== "bool") current[f.key] = null;
+    const wrap = document.createElement("div"); wrap.className = "f"; wrap.dataset.key = f.key;
+    let input;
+    if (f.type === "bool"){
+      input = document.createElement("select");
+      input.innerHTML = '<option value="true">Yes</option><option value="false">No</option>';
+      input.value = String(!!current[f.key]);
+    } else if (f.type === "enum"){
+      input = document.createElement("select");
+      input.innerHTML = '<option value="">— none —</option>' + f.options.map(o => `<option>${esc(o)}</option>`).join("");
+      input.value = current[f.key] ?? "";
+    } else {
+      input = document.createElement("input");
+      input.type = f.type === "int" ? "number" : "text";
+      if (f.type === "int") input.step = "1";
+      input.value = current[f.key] ?? "";
+    }
+    input.oninput = () => {
+      const v = input.value;
+      current[f.key] = f.type === "bool" ? v === "true"
+        : v === "" ? null
+        : f.type === "int" ? parseInt(v, 10) : v;
+      mark(wrap, f.key);
+    };
+    wrap.innerHTML = `<label>${esc(f.label)}</label>`;
+    wrap.appendChild(input);
+    if (notes[f.key]) wrap.insertAdjacentHTML("beforeend", `<div class="note">AI note: ${esc(notes[f.key])}</div>`);
+    mark(wrap, f.key);
+    form.appendChild(wrap);
+  }
+}
+function mark(wrap, key){
+  wrap.classList.toggle("changed", JSON.stringify(current[key] ?? null) !== JSON.stringify(original[key] ?? null));
+  wrap.classList.toggle("null", current[key] === null);
+}
+
+/* ---------- fake send ---------- */
+$("#send").onclick = () => {
+  const btn = $("#send"); btn.disabled = true; btn.textContent = "Sending…";
+  setTimeout(() => {
+    btn.textContent = "Sent ✓";
+    $("#sent").innerHTML = '<div class="sent"><strong>Simulated send</strong> – nothing left your browser. Payload:<pre style="margin-top:8px">'
+      + esc(JSON.stringify(current, null, 2)) + "</pre></div>";
+    setTimeout(() => { btn.disabled = false; btn.textContent = "Send"; }, 2500);
+  }, 900);
+};
+</script>
+</body>
+</html>
