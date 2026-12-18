@@ -226,9 +226,19 @@ Both models outperform the manual checks, with 3.8 being more precise, but at an
 
 This is good ! The model is relatively cheap to run and gives the best results.
 
+## Recap table
+
+| Model/Source | Product with mistakes | Products with significant mistakes | 
+| --------- | --------- | --------- |
+| Master data (OGL) | 18/38 | 11/38 |
+| 3.5 lite | 10/38 | 6/38 |
+| 3.8 | 7/16 | 0/16 |
+| 3.5 v2 + off api | 7/38 | 1/38 |
+
 **With these results, the proof of concept is validated. With well defined attributes, relevent information can indeed be extracted from simple product pictures, with acceptable error rates.**
 
-Next steps:
+## Next steps
+
 * Integration with OFF contribution APIs
 * Integration with OFF folksonomy engine to store non-standard attributes such as variant and flavor
 * Find an infrastructure to deploy the model and its API (Open Prices ?)
