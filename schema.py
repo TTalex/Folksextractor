@@ -41,26 +41,29 @@ class PackagingType(str, Enum):
 
 
 class Variant(str, Enum):
-    WHOLE = "Whole"
     PEELED = "Peeled"
     CHOPPED = "Chopped"
     SIEVED = "Sieved"
+    PUREE = "Puree"  # extended from OGL original schema, synonym for Sieved
     RUSTICA = "Rustica"
     CONCENTRATE = "Concentrate"
     SAUCE = "Sauce"
+    WHOLE = "Whole"
+    CRUSHED = "Crushed"  # extended from OGL original schema
     NONE = "None"
 
 
 class Flavor(str, Enum):
-    CHERRY = "Cherry"
-    TRIPLE = "Triple"
-    DOUBLE = "Double"
+    CHERRY = "Cherry (Tomato variant)"
+    TRIPLE = "Triple (concentrate)"
+    DOUBLE = "Double (concentrate)"
     BASIL = "Basil"
     HERBS = "Herbs"
     ONION = "Onion"
     ONION_AND_GARLIC = "Onion and Garlic"
     OREGANO = "Oregano"
     OREGANO_AND_BASIL = "Oregano and Basil"
+    GARLIC = "Garlic"  # extended from OGL original schema
     OTHER = "Other (specify below)"
     NONE = "None"
 
@@ -131,8 +134,14 @@ class CannedTomatoes(BaseModel):
         default=None, description="Only if packaging_type is 'Other'."
     )
     is_organic: bool
-    variant: Variant
-    flavor: Flavor
+    variant: Variant = Field(
+        description="How are the tomatoes processed in the product.",
+    )
+    flavor: Flavor = Field(
+        description="Set to 'Cherry' if the tomatoes are cherry; "
+        "Set to 'Double' or 'Triple' if the variant is concentrate;"
+        "Set to the flavor accompanying the product otherwise.",
+    )
     flavor_other: Optional[str] = Field(
         default=None, description="Only if flavor is 'Other (specify below)'."
     )

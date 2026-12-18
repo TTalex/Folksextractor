@@ -58,11 +58,14 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 ui-monos
     <!-- Left column: pictures always visible -->
     <div>
       <div class="card">
-        <h2>Pictures (<span id="count">0</span>/4)</h2>
+        <h2>Pictures (<span id="count">0</span>/10)</h2>
         <label class="drop" id="drop">
           <input type="file" id="file" accept="image/*" multiple>
           Drop pictures here or click to browse
         </label>
+        <div class="row">
+          <input type="text" id="code" placeholder="Product code" style="width:100%">
+        </div>
         <div class="thumbs" id="thumbs"></div>
         <div class="row">
           <button class="btn primary" id="go" disabled>Extract</button>
@@ -104,7 +107,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 ui-monos
 
 <script>
 const API_URL = "/extract";   // same origin as the FastAPI app
-const MAX_FILES = 4;
+const MAX_FILES = 10;
 
 // Mirrors schema.py. Keep in sync if the schema changes.
 const FIELDS = [
@@ -176,8 +179,9 @@ async function run(){
   controller = new AbortController();
   const fd = new FormData();
   files.forEach(f => fd.append("files", f.file));
+  const code = $("#code").value
   try {
-    const r = await fetch(API_URL + ($("#debug").checked ? "?debug=true" : ""), {method:"POST", body:fd, signal:controller.signal});
+    const r = await fetch(API_URL + "?code=" + encodeURIComponent(code), {method:"POST", body:fd, signal:controller.signal});
     const text = await r.text();
     if (!r.ok) throw new Error("HTTP " + r.status + "\n" + text);
     showResult(JSON.parse(text));

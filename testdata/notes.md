@@ -176,6 +176,8 @@ Two sources of truth (csv files) were used / created to compare the results.
   * Creating this file was necessary because the Masterdata ended up containing a lot of errors.
   * Also, for some of the products, the answer didn't appear on any of the images (exemple: weight not showing). We cannot expect the model to guess the right answer in this case.
 
+After evaluation of the first two models, a third model was created, using a different schema and calling the Open Food Facts API for additional information
+* Model 3.5 lite + schema v2 + off api
 
 ## Summary of results
 A single error on any of the attributes is considered a mistake for the product, even if all the other attributes are correct.
@@ -200,7 +202,8 @@ A single error on any of the attributes is considered a mistake for the product,
 
 Both models outperform the manual checks, with 3.8 being more precise, but at an important cost of performance.
 
-Next steps:
+
+**Improvements considered after this first batch:**
 
 * Schema improvements
   * Improve the schema with details on the attributes (e.g. explain differences between "Sauce" and "Sieved")
@@ -212,7 +215,62 @@ Next steps:
   * Or as a second source of truth when first one is not available / doubtful
   * Or as a "human validated" check when prediction matches.
 
-## Detailed analysis
+**Model 3.5 lite + schema v2 + off api**
+* Improved schema : 
+  * Added "Puree" and "Crushed" to variants
+  * Added "Garlic" to flavors
+* Added off api call as param
+* 7/38 'mistakes'
+* Only one is significant (Garlic related)
+* Other are acceptable
+
+This is good ! The model is relatively cheap to run and gives the best results.
+
+**With these results, the proof of concept is validated. With well defined attributes, relevent information can indeed be extracted from simple product pictures, with acceptable error rates.**
+
+Next steps:
+* Integration with OFF contribution APIs
+* Integration with OFF folksonomy engine to store non-standard attributes such as variant and flavor
+* Find an infrastructure to deploy the model and its API (Open Prices ?)
+
+---
+
+## Illustrated example
+
+Product 2004060149080
+
+| pic1 | pic2 | pic3 | pic4 | pic5 |
+|--|--|--|--|--|
+| ![](from_pdf/2004060149080/.-328.jpg) | ![](from_pdf/2004060149080/.-331.jpg) | ![](from_pdf/2004060149080/.-334.jpg) | ![](from_pdf/2004060149080/.-337.jpg) | ![](from_pdf/2004060149080/.-340.jpg) |
+
+Results, per model/source
+
+| Model | Quantity | Unit of measure | Cluster Quantity | Packaging Type | Produce Type | Product Type | Attribute 1 (Variant) | Attribute 2 (Flavor) | Brand |
+| --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- | --------- |
+| Guessable truth | 550 | g |  | Jar | Conventional | Tomato | Sauce | Garlic + Olive oil | All Seasons |
+| master data (OGL) | 550 | g |  | Glass bottle | Conventional | Tomato | Sauce | Garlic + Olive oil | All Seasons |
+| 3.5 lite | 550 | g |  | Glass bottle | Conventional | Tomato | Sauce | None | All Seasons |
+| 3.8 |550 | g |  | Jar | Conventional | Tomato | Sauce | None | All Seasons |
+| 3.5 v2 + off |550 | g |  | Jar | Conventional | Tomato | Sauce | None | All Seasons |
+
+For this product, most sources agree with two differences:
+* Confusion between Jars and Glass bottles (quite similar packaging).
+* Confusion on the product flavor, however, the "Garlic + Olive oil" isn't actually a standardized flavor in the spec
+
+Acceptable flavors according to the specification :
+* Cherry (Tomato variant)
+* Triple (concentrate)
+* Double (concentrate)
+* Basil
+* Herbs
+* Onion
+* Onion and Garlic
+* Oregano
+* Oregano and Basil
+* Other (specify below)
+* None
+
+## Detailed analysis on all sampled products
 
 ### Predictions with 3.5 lite model vs guessable truth
 
@@ -225,13 +283,13 @@ Next steps:
 [DIFFERENT] EAN: 4056489796084
   Attribute 2: Predict='Basil', Guessable truth='Cherry and basil'  // Not a standard category, hard to guess, Basil is a standard
 [DIFFERENT] EAN: 4061459090833
-  Attribute 1: Predict='Whole', Guessable truth='Peeled' // True mistake
+  Attribute 1: Predict='Whole', Guessable truth='Peeled' // True mistake - although not sure what the difference is between whole and peeled
 [DIFFERENT] EAN: 4061459112078
   Brand: Predict='ALDI', Guessable truth='bio' // Bio is a sub brand of ALDI
 [DIFFERENT] EAN: 4068706298936
   Attribute 1: Predict='None', Guessable truth='Chopped' // True mistake, but 'Crushed' would be more accurate, but doesn't exist in the schema
 [DIFFERENT] EAN: 4068706312809
-  Attribute 1: Predict='Whole', Guessable truth='Peeled' // True mistake
+  Attribute 1: Predict='Whole', Guessable truth='Peeled' // True mistake - although not sure what the difference is between whole and peeled
 [DIFFERENT] EAN: 4068706312854
   Attribute 2: Predict='Onion and Garlic', Guessable truth='Garlic' // Garlic isn't a standard category probably should be added to reduce mistakes
 [DIFFERENT] EAN: 4099200246987
@@ -341,4 +399,39 @@ Different products:  7
 Products : 38
 Identical products:  20
 Different products:  18
+```
+
+
+### Predictions with 3.5 lite model + schema v2 + off api vs guessable truth
+
+```js
+[DIFFERENT] EAN: 2004060149080
+  Attribute 2: Predict='None', Guessable truth='Garlic + Olive oil' // same as before, not a standard category
+[DIFFERENT] EAN: 3850104053221
+  Quantity: Predict='190', Guessable truth='null' // Fixed
+  Unit of measure: Predict='g', Guessable truth='' // Fixed
+[DIFFERENT] EAN: 4056489796084
+  Attribute 2: Predict='Basil', Guessable truth='Cherry and basil' // same as before, not a standard category (combination of Cherry and Basil categories)
+[DIFFERENT] EAN: 4061459112078
+  Brand: Predict='Aldi Bio', Guessable truth='bio' // Fixed
+[DIFFERENT] EAN: 4061459986204
+  Attribute 2: Predict='Garlic', Guessable truth='Garlic and Herbs' // Garlic is a new standard category, guess it's ok
+[DIFFERENT] EAN: 4061462037023
+  Quantity: Predict='300', Guessable truth='285' // ok, product shows both
+  Unit of measure: Predict='g', Guessable truth='ml' // ok, product shows both
+[DIFFERENT] EAN: 4068706298936
+  Attribute 1: Predict='Crushed', Guessable truth='Chopped' // Crushed is better, it's a new standard category
+[DIFFERENT] EAN: 4335619144002
+  Packaging Type: Predict='Box', Guessable truth='Paper' // Ok .. still it's glass jars within a paper wrapper
+[DIFFERENT] EAN: 8017596128423
+  Attribute 2: Predict='Cherry', Guessable truth='' // same as before  Datterino tomatoes are pretty close to Cherry
+  Brand: Predict='Amo Essere', Guessable truth='AMO ESSERE eccellente' // alright
+[DIFFERENT] EAN: 8017596131768
+  Attribute 2: Predict='Cherry', Guessable truth='' // same as before  Datterino tomatoes are pretty close to Cherry
+  Brand: Predict='Amo Essere', Guessable truth='AMO ESSERE eccellente'// alright
+
+--- Summary ---
+Products: 38
+Identical products:  28
+Different products:  10
 ```

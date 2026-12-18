@@ -83,7 +83,7 @@ def main():
             if (new_value.lower() != main_value.lower()) and not (new_value == "None" and main_value == ""):
                 differences.append(
                     f"  {column}: "
-                    f"Predict={new_value!r}, Masterdata={main_value!r}"
+                    f"Predict={new_value!r}, Guessable truth={main_value!r}"
                 )
 
         if differences:
